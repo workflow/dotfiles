@@ -127,11 +127,6 @@ Note: [Disko](https://github.com/nix-community/disko) doesn't support dual-booti
    1. Update `networking.hostname` in `machines/<new_hostname>/system.nix`
    1. Check from other similar machines and copy any further settings that may be needed
 1. Update `flake.nix` with new machine
-1. `nix-shell -p cachix`
-1. `sudo nvim /etc/nixos/configuration.nix`
-1. Add `nix.settings.trusted-users = ["root" "farlion"]`
-1. `sudo nixos-rebuild switch`
-1. `cachix use workflow-nixos-config`
 1. `git add machines/<new_hostname>` (for flakes to pick up the changes)
 1. In `machines/<new_hostname>/system.nix` Give farlion a temporary empty password: `users.users.farlion.password = ""`
 1. `cp /etc/machine-id /persist/system/etc/machine-id` to persist machine ID

@@ -976,7 +976,7 @@
         ]
       },
       "locked": {
-        "narHash": "sha256-Fdjf0o96ch0SnFT/cXkBp2Gh7SwYO9YAJQ4uauyPpN0=",
+        "narHash": "sha256-i92lgMhzSh9lGBRQl/cB4da0NvKf00gJryxeIXc9YQY=",
         "path": "/home/farlion/code/nixos-secrets",
         "type": "path"
       },

@@ -1,8 +1,6 @@
 # dotfiles-on-steroids [NixOS Config]
 
 [![built with nix](https://builtwithnix.org/badge.svg)](https://builtwithnix.org)
-[![NixOS Systems Build](https://github.com/workflow/nixos-config/actions/workflows/nixos.yml/badge.svg)](https://github.com/workflow/nixos-config/actions/)
-
 Workflow's current, and immutably evolving, NixOS configuration files, home-manager, neovim, etc.
 
 ![neofetch boar](assets/neofetch-boar.png)
