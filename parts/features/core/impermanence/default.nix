@@ -28,6 +28,10 @@
     };
     inherit script;
   };
+
+  persistedHomeDirectories = hmConfig:
+    builtins.concatMap (storage: storage.directories)
+    (builtins.filter (storage: storage.enable) (builtins.attrValues (hmConfig.home.persistence or {})));
 in {
   flake.modules.homeManager.impermanence = {
     osConfig,
@@ -60,6 +64,18 @@ in {
       };
 
       boot.tmp.cleanOnBoot = true;
+
+      # On a switch that persists a new home directory, its bind mount would
+      # otherwise start after home-manager activates, hiding the files it just
+      # wrote there. Pull the mounts in first.
+      systemd.services = lib.mapAttrs' (user: hmConfig: let
+        mounts = map (dir: "${utils.escapeSystemdPath dir.dirPath}.mount") (persistedHomeDirectories hmConfig);
+      in
+        lib.nameValuePair "home-manager-${user}" {
+          requires = mounts;
+          after = mounts;
+        })
+      config.home-manager.users;
 
       fileSystems."/persist".neededForBoot = true;
 
