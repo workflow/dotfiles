@@ -46,14 +46,34 @@
     # The wrapper exports CLAUDE_CONFIG_DIR to every child, so each branch sets
     # it explicitly rather than trusting what the shell inherited.
     claudeFunction = ''
+      set -l repository (__claude_repository_path)
       ${lib.concatStrings (lib.mapAttrsToList accountBranch accounts)}
       CLAUDE_CONFIG_DIR=${configDir} command claude $argv
     '';
     accountBranch = name: account: ''
-      if string match -q -r -- ${lib.escapeShellArg "^${lib.escapeRegex (expandHome account.directory)}(/|$)"} $PWD
+      if string match -q -r -- ${lib.escapeShellArg "^${lib.escapeRegex (expandHome account.directory)}(/|$)"} $repository
           CLAUDE_CONFIG_DIR=${accountConfigDir name} command claude $argv
           return
       end
+    '';
+
+    # A jj workspace can live outside its repository (herdr puts them under
+    # ~/.herdr/workspaces); its .jj/repo file points back at the repository's
+    # .jj/repo, relative to the workspace's .jj. Accounts follow the repository,
+    # as jj's own --when.repositories scopes do.
+    repositoryPathFunction = ''
+      set -l dir $PWD
+      while test $dir != /
+          if test -f $dir/.jj/repo
+              set -l store (string trim < $dir/.jj/repo)
+              string match -q -- '/*' $store; or set store $dir/.jj/$store
+              path resolve $store/../..
+              return
+          end
+          test -d $dir/.jj; and break
+          set dir (path dirname $dir)
+      end
+      echo $PWD
     '';
   in {
     options.dendrix.claudeCode.accounts = lib.mkOption {
@@ -90,9 +110,12 @@
         lib.hm.dag.entryAfter ["writeBoundary"]
         (lib.concatMapStrings installAccountSettings (lib.attrNames accounts));
 
-      programs.fish.functions.claude = {
-        wraps = "claude";
-        body = claudeFunction;
+      programs.fish.functions = {
+        claude = {
+          wraps = "claude";
+          body = claudeFunction;
+        };
+        __claude_repository_path = repositoryPathFunction;
       };
     };
   };
