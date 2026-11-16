@@ -11,12 +11,20 @@ main() {
   used=$(jq -r '.context_window.used_percentage // 0 | floor' <<<"$session")
   assert_percentage "$used"
 
-  printf '%s%s%s · %s\n' "$(name_segment "$name")" "$model" "$(jj_segment "$dir")" "$(context_segment "$used")"
+  printf '%s%s%s%s · %s\n' "$(name_segment "$name")" "$(account_segment "${CLAUDE_CONFIG_DIR:-}")" "$model" "$(jj_segment "$dir")" "$(context_segment "$used")"
 }
 
 name_segment() {
   [[ -n $1 ]] || return 0
   printf '\e[1m%s\e[0m · ' "$1"
+}
+
+# Extra Claude accounts live in ~/.claude-<account>; the personal ~/.claude goes unmarked.
+account_segment() {
+  local base
+  base=$(basename "$1")
+  [[ $base == .claude-* ]] || return 0
+  printf '\e[1;33m%s\e[0m · ' "${base#.claude-}"
 }
 
 assert_percentage() {
