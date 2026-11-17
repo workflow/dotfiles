@@ -76,7 +76,7 @@ test_status_shows_bandwidth_once_toggled() {
   tailnet-waybar status "$CONFIG" >/dev/null
   fake_traffic 1000000 1024 512
   output=$(tailnet-waybar status "$CONFIG")
-  assert_field "$output" text "C 1.0KB/s 512B/s"
+  assert_field "$output" text "$(jq -rn '"C " + "1.0kB/s " + "512.0B/s"')"
 }
 
 test_toggle_bandwidth_twice_hides_it_again() {

@@ -34,7 +34,9 @@ print_status() {
 print_tailnet_status() {
   local icon=$1 label=$2
   if [[ "$(backend_state)" == "Running" ]]; then
-    emit connected "$icon$(bandwidth_suffix)" "$label tailnet connected: $(tailscale_ip)"
+    local rates
+    read -r -a rates <<<"$(shown_bandwidth)"
+    emit connected "$icon" "$label tailnet connected: $(tailscale_ip)" "${rates[@]}"
   else
     emit stopped "$icon" "$label tailnet down. Right-click to connect."
   fi
@@ -93,12 +95,13 @@ tailscale_ip() {
   tailscale status --json | jq -r '.Self.TailscaleIPs[0] // ""'
 }
 
-# Samples on every call so a rate is ready the moment the readout is toggled on.
-bandwidth_suffix() {
+# Prints "<down> <up>" when the readout is toggled on. Samples on every call
+# so a rate is ready the moment it is.
+shown_bandwidth() {
   local rates
   rates=$(sample_bandwidth)
-  if [[ -e "$STATE_DIR/show-bandwidth" && -n "$rates" ]]; then
-    echo " $rates"
+  if [[ -e "$STATE_DIR/show-bandwidth" ]]; then
+    echo "$rates"
   fi
 }
 
@@ -122,12 +125,31 @@ rate() {
   if ((bytes >= previous_bytes)); then
     per_second=$(((bytes - previous_bytes) * 1000000 / (now - previous_now)))
   fi
-  numfmt --to=iec --suffix=B/s "$per_second"
+  waybar_pow_format "$per_second"
 }
 
+# Mirrors waybar's {bandwidthDownBytes}: decimal prefixes, one decimal place.
+waybar_pow_format() {
+  awk -v value="$1" 'BEGIN {
+    split(",k,M,G,T,P", prefixes, ",")
+    for (i = 1; value >= 1000 && i < 6; i++) value /= 1000
+    printf "%.1f%sB/s\n", value, prefixes[i]
+  }'
+}
+
+# emit <state> <icon> <tooltip> [<down> <up>]
 emit() {
-  local state=$1 text=$2 tooltip=$3
-  jq -cn --arg state "$state" --arg text "$text" --arg tooltip "$tooltip" '{text: $text, alt: $state, class: "tailnet-\($state)", tooltip: $tooltip}'
+  local state=$1 icon=$2 tooltip=$3 down=${4:-} up=${5:-}
+  # Chevrons U+F078 / U+F077, as in the network modules' format-alt.
+  jq -cn --arg state "$state" --arg icon "$icon" --arg tooltip "$tooltip" --arg down "$down" --arg up "$up" '
+  ([61560] | implode) as $chevronDown
+  | ([61559] | implode) as $chevronUp
+  | {
+    text: (if $down == "" then $icon else "\($icon) \($chevronDown)\($down) \($chevronUp)\($up)" end),
+    alt: $state,
+    class: "tailnet-\($state)",
+    tooltip: $tooltip
+  }'
 }
 
 die() {

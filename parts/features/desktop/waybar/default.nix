@@ -237,9 +237,9 @@
       "network#mullvad" = {
         interface = "wg0-mullvad";
         interval = 3;
-        format-disconnected = " ";
-        format-disabled = " ";
-        format-linked = " ";
+        format-disconnected = "";
+        format-disabled = "";
+        format-linked = "";
         format = "";
         format-alt = " {bandwidthDownBytes} {bandwidthUpBytes}";
         tooltip-format = "  Mullvad IP:{ipaddr} NM:{netmask} {bandwidthDownBytes} {bandwidthUpBytes}";
@@ -635,7 +635,6 @@
         window#waybar .tailnet-connected {
           color: @base0B;
         }
-        window#waybar .tailnet-stopped,
         window#waybar .tailnet-unknown {
           color: @base0A;
         }
