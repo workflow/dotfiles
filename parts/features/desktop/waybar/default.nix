@@ -19,7 +19,7 @@
         };
       }));
       default = {};
-      description = "Tailnets shown as separate waybar icons that switch the Tailscale profile on click, keyed by name. Empty keeps the single tailscale0 interface icon. Values are set in the secrets flake.";
+      description = "Tailnets the waybar Tailscale icon shows and cycles through (in name order) on right-click, keyed by name. Empty keeps the plain tailscale0 interface icon. Values are set in the secrets flake.";
     };
   };
 
@@ -47,23 +47,23 @@
     };
     tailnetWaybar = pkgs.callPackage ./_tailnet-waybar.nix {};
     tailnets = config.dendrix.waybar.tailnets;
-    tailnetModuleName = name: "custom/tailnet-${name}";
-    tailscaleModules =
+    tailnetConfig = pkgs.writeText "tailnets.json" (builtins.toJSON {
+      fallbackIcon = builtins.fromJSON ''""''; # same glyph as network#tailscale
+      tailnets = lib.mapAttrsToList (_: tailnet: {inherit (tailnet) account icon label;}) tailnets;
+    });
+    tailscaleModule =
       if tailnets == {}
-      then ["network#tailscale"]
-      else map tailnetModuleName (lib.attrNames tailnets);
-    tailnetModules = lib.mapAttrs' (name: tailnet: lib.nameValuePair (tailnetModuleName name) (tailnetModule tailnet)) tailnets;
-    tailnetModule = tailnet: let
-      account = lib.escapeShellArg tailnet.account;
-      switchAndConnect = "tailscale switch ${account} && tailscale up";
-    in {
-      exec = "${tailnetWaybar}/bin/tailnet-waybar ${account} ${lib.escapeShellArg tailnet.label}";
-      return-type = "json";
-      interval = 2;
-      format = tailnet.icon;
-      on-click = switchAndConnect;
-      on-click-right = switchAndConnect;
-      on-click-middle = "tailscale down";
+      then "network#tailscale"
+      else "custom/tailnet";
+    tailnetModules = lib.optionalAttrs (tailnets != {}) {
+      "custom/tailnet" = {
+        exec = "${tailnetWaybar}/bin/tailnet-waybar status ${tailnetConfig}";
+        return-type = "json";
+        interval = 2;
+        on-click = "${tailnetWaybar}/bin/tailnet-waybar toggle-bandwidth";
+        on-click-right = "${tailnetWaybar}/bin/tailnet-waybar next ${tailnetConfig}";
+        on-click-middle = "tailscale down";
+      };
     };
 
     isNvidia = osConfig.dendrix.hasNvidia;
@@ -203,7 +203,7 @@
       };
 
       "group/network" = {
-        modules = ["network"] ++ tailscaleModules ++ ["network#mullvad"];
+        modules = ["network" tailscaleModule "network#mullvad"];
         orientation = "inherit";
       };
 
@@ -635,11 +635,12 @@
         window#waybar .tailnet-connected {
           color: @base0B;
         }
-        window#waybar .tailnet-stopped {
+        window#waybar .tailnet-stopped,
+        window#waybar .tailnet-unknown {
           color: @base0A;
         }
-        window#waybar .tailnet-inactive {
-          color: @base03;
+        window#waybar .tailnet-error {
+          color: @base08;
         }
 
         #custom-peon-ping.off {
