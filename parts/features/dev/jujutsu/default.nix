@@ -35,7 +35,7 @@
         };
         # Sandboxed agents can't reach gpg-agent and commit unsigned; their
         # commits get signed here instead.
-        git.sign-on-push = true;
+        revsets.git-sign-on-push = "~signed() & mine()";
         aliases = {
           bt = ["bookmark" "track"];
           c = ["commit"];
