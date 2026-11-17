@@ -1,4 +1,28 @@
 {...}: {
+  flake.modules.homeManager.waybar-tailnets = {lib, ...}: {
+    options.dendrix.waybar.tailnets = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule ({name, ...}: {
+        options = {
+          account = lib.mkOption {
+            type = lib.types.str;
+            description = "Tailscale account as listed by `tailscale switch --list`, used to detect and switch to this tailnet";
+          };
+          icon = lib.mkOption {
+            type = lib.types.str;
+            description = "Glyph shown in waybar";
+          };
+          label = lib.mkOption {
+            type = lib.types.str;
+            default = lib.toSentenceCase name;
+            description = "Name used in the tooltip";
+          };
+        };
+      }));
+      default = {};
+      description = "Tailnets shown as separate waybar icons that switch the Tailscale profile on click, keyed by name. Empty keeps the single tailscale0 interface icon. Values are set in the secrets flake.";
+    };
+  };
+
   flake.modules.homeManager.waybar = {
     osConfig,
     config,
@@ -21,6 +45,27 @@
       runtimeInputs = with pkgs; [wlsunset procps killall systemd gawk libnotify];
       text = builtins.readFile ./_scripts/nightlight-toggle.sh;
     };
+    tailnetWaybar = pkgs.callPackage ./_tailnet-waybar.nix {};
+    tailnets = config.dendrix.waybar.tailnets;
+    tailnetModuleName = name: "custom/tailnet-${name}";
+    tailscaleModules =
+      if tailnets == {}
+      then ["network#tailscale"]
+      else map tailnetModuleName (lib.attrNames tailnets);
+    tailnetModules = lib.mapAttrs' (name: tailnet: lib.nameValuePair (tailnetModuleName name) (tailnetModule tailnet)) tailnets;
+    tailnetModule = tailnet: let
+      account = lib.escapeShellArg tailnet.account;
+      switchAndConnect = "tailscale switch ${account} && tailscale up";
+    in {
+      exec = "${tailnetWaybar}/bin/tailnet-waybar ${account} ${lib.escapeShellArg tailnet.label}";
+      return-type = "json";
+      interval = 2;
+      format = tailnet.icon;
+      on-click = switchAndConnect;
+      on-click-right = switchAndConnect;
+      on-click-middle = "tailscale down";
+    };
+
     isNvidia = osConfig.dendrix.hasNvidia;
     isNumenor = osConfig.dendrix.hostname == "numenor";
     isFlexbox = osConfig.dendrix.hostname == "flexbox";
@@ -158,7 +203,7 @@
       };
 
       "group/network" = {
-        modules = ["network" "network#tailscale" "network#mullvad"];
+        modules = ["network"] ++ tailscaleModules ++ ["network#mullvad"];
         orientation = "inherit";
       };
 
@@ -503,7 +548,7 @@
               "eDP-1" # Flexbox
             ];
           }
-          // leftSection // centerSection // rightSection;
+          // leftSection // centerSection // tailnetModules // rightSection;
 
         aux =
           {
@@ -587,6 +632,16 @@
           color: @base0B;
         }
 
+        window#waybar .tailnet-connected {
+          color: @base0B;
+        }
+        window#waybar .tailnet-stopped {
+          color: @base0A;
+        }
+        window#waybar .tailnet-inactive {
+          color: @base03;
+        }
+
         #custom-peon-ping.off {
           color: @base0A;
         }
@@ -618,6 +673,13 @@
     systemd.user.services.waybar = {
       # Give on-click commands access to binaries they need
       Service.Environment = lib.mkForce "PATH=/run/wrappers/bin:${config.home.profileDirectory}/bin:/run/current-system/sw/bin";
+    };
+  };
+
+  perSystem = {pkgs, ...}: {
+    checks.tailnet-waybar = import ./_tailnet-waybar-test.nix {
+      inherit pkgs;
+      tailnetWaybar = pkgs.callPackage ./_tailnet-waybar.nix {};
     };
   };
 }
