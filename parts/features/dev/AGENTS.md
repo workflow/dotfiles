@@ -10,6 +10,7 @@
 - Use `jj` instead of `git` for all version control operations
 - When resolving merge conflicts with `jj`, try `jj resolve --tool mergiraf` first for automatic resolution, then fallback to manually resolving remaining conflicts.
 - When offering to open a pull/merge request on any forge (GitHub, GitLab, Codeberg, ...), do not include a "Generated with ..." AI-attribution line, nor a `## Test Plan` section unless the Test Plan is core to this specific PR. End the description with the same `Assisted-by:` and `Signed-off-by:` trailers if any commit in the PR carries them.
+- When commenting directly on a pull or merge request on my behalf, start each top-level comment, inline comment, review summary, and reply with `*<model name>, on behalf of <my GitHub username>*` on its own line, followed by a blank line. Substitute your model name and my actual GitHub username.
 - You can run most shell commands that aren't in the path with `, <cmd`, or ask an operator to install them
 - Commands that need `root` can be run via `sudo` after approval (interactive yubikey authorization)
 - Always use the Edit/Write tools to create or modify files, even in auto mode. Never use shell commands (`sed -i`, `tee`, heredocs, redirects, `python -c`, ...) to write files: the file tools prompt for approval and shell edits bypass that prompt.
