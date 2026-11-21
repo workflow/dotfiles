@@ -96,8 +96,7 @@
           DISABLE_ERROR_REPORTING = "1";
           DISABLE_BUG_COMMAND = "1";
         };
-        # Don't auto-connect Remote Control; /rc stays available per session.
-        remoteControlAtStartup = false;
+        remoteControlAtStartup = true;
         statusLine = {
           type = "command";
           command = lib.getExe statusline;
