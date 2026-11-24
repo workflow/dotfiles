@@ -755,6 +755,17 @@
               "Mod+Shift+o".action = spawn "${workspaceReorderer}/bin/niri-reorder-workspaces";
               "Mod+Shift+o".hotkey-overlay.title = "Re[o]rder workspaces to maintain logical order";
             }
+            (optionalAttrs config.programs.voxtype.enable (let
+              voxtype = "${config.programs.voxtype.package}/bin/voxtype";
+            in {
+              # Toggles, as niri has no key-release binds for push-to-talk
+              "Mod+v".action = spawn [voxtype "record" "toggle"];
+              "Mod+v".repeat = false;
+              "Mod+v".hotkey-overlay.title = "[V]oice Dictation (cleaned up)";
+              "Mod+Shift+v".action = spawn [voxtype "record" "toggle" "--profile" "raw"];
+              "Mod+Shift+v".repeat = false;
+              "Mod+Shift+v".hotkey-overlay.title = "[V]oice Dictation (raw transcript)";
+            }))
           ];
       };
     };

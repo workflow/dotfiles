@@ -43,6 +43,13 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Upstream's flake, pinned to a release tag: nixpkgs lags behind (1.1.1).
+    # TODO: switch to home-manager's own services.voxtype once on 26.11, and
+    # drop this input along with parts/features/apps/voxtype.nix's import.
+    voxtype = {
+      url = "github:peteonrails/voxtype/v1.3.1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = inputs:
