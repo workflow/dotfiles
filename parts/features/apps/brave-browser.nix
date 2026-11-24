@@ -21,14 +21,18 @@
           enableVideoAcceleration = false;
           commandLineArgs = "--enable-features=${pipeWireCameraFeature}";
         }
-      else withPipeWireCamera pinnedBrave;
+      else lib.pipe pinnedBrave ([withPipeWireCamera] ++ lib.optional osConfig.dendrix.hasAmd withoutHardwareEncoder);
     # Chromium's direct V4L2 path skips devices that also advertise output caps,
     # which hides the exclusive_caps=0 OBS Cam (see video.nix); PipeWire lists it.
     pipeWireCameraFeature = "WebRtcPipeWireCamera";
     # Chromium honours only the last --enable-features, so splice into the wrapper's list.
-    withPipeWireCamera = pkg:
+    withPipeWireCamera = replaceInWrapper "--enable-features=" "--enable-features=${pipeWireCameraFeature},";
+    # VA-API encode during Teams calls hangs VCN on the RX 7900; the failed ring reset escalates to a
+    # full GPU reset, which niri cannot survive, so the whole session dies. Decode stays accelerated.
+    withoutHardwareEncoder = replaceInWrapper ",AcceleratedVideoEncoder" "";
+    replaceInWrapper = from: to: pkg:
       pkg.overrideAttrs (old: let
-        preFixup = builtins.replaceStrings ["--enable-features="] ["--enable-features=${pipeWireCameraFeature},"] old.preFixup;
+        preFixup = builtins.replaceStrings [from] [to] old.preFixup;
       in
         assert preFixup != old.preFixup; {inherit preFixup;});
     # Try to focus an existing Brave window on link open so the workspace comes to the foreground
