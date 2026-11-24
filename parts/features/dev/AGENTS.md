@@ -1,4 +1,5 @@
 * Unless told otherwise, always prefer TDD.
+- Co-locate tests with the module they test: put test files, fixtures and stubs in a `tests/` dir next to the module (or in the module's own file where the language expects that, e.g. Rust unit tests), so moving or deleting a module takes its tests along.
 - Use asserts in code liberally. Better to fail fast on an unexpected path than to continue in an unknown state. (Also see https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md#safety)
 - Before adding an explanatory comment, try a clearer name or simpler code. Comment only when a maintainer still needs context the code cannot readily convey, such as the reason for a choice, an external constraint, or what would break if the code changed. Update or remove the comment when that context changes.
 - Apply the "Small Functions" practice: functions should be small, stay at a single level of abstraction and extract helper functions with intention-revealing names so the code reads clearly without needing comments.
