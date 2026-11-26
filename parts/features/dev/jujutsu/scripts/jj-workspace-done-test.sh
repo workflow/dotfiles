@@ -10,6 +10,8 @@ EOF
 main() {
   test_all_refuses_force_and_close_tab
   test_all_dry_run_changes_nothing
+  test_dry_run_previews_jj_removing_the_checkout
+  test_retiring_drops_the_git_worktree_of_the_checkout
   test_all_retires_landed_and_idle_but_keeps_unlanded
   test_all_from_inside_a_retired_workspace
   test_all_updates_a_clean_stale_workspace_and_retires_it
@@ -145,6 +147,31 @@ test_all_dry_run_changes_nothing() {
   assert_workspaces dry "default dry-idle dry-landed"
   assert_dir_exists dry-landed
   assert_dir_exists dry-idle
+}
+
+test_dry_run_previews_jj_removing_the_checkout() {
+  new_repo dryremove
+  add_idle_workspace dryremove dryremove-ws
+  local preview
+  preview=$(in_dir dryremove-ws jj-workspace-done --dry-run)
+  grep -qx -- "+ jj workspace remove dryremove-ws" <<<"$preview" || fail "dry run should preview jj removing the checkout, got: $preview"
+  if grep -q -- "rm -rf" <<<"$preview"; then fail "dry run should not preview deleting the checkout by hand, got: $preview"; fi
+}
+
+test_retiring_drops_the_git_worktree_of_the_checkout() {
+  new_repo worktree
+  add_idle_workspace worktree worktree-ws
+  assert_git_worktrees worktree 2
+  in_dir worktree-ws jj-workspace-done
+  assert_workspaces worktree "default"
+  assert_dir_missing worktree-ws
+  assert_git_worktrees worktree 1
+}
+
+assert_git_worktrees() {
+  local actual
+  actual=$(git -C "$TMPDIR/$1" worktree list | wc -l)
+  ((actual == $2)) || fail "git worktrees of $1: expected $2, got $actual"
 }
 
 test_all_retires_landed_and_idle_but_keeps_unlanded() {

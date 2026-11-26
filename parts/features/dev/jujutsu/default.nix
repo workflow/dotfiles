@@ -55,10 +55,18 @@
     };
   };
 
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    inputs',
+    ...
+  }: let
+    # Same jj as programs.jujutsu.package: the script leans on jj >= 0.46
+    # (`workspace remove`, workspaces colocated as git worktrees).
+    inherit (inputs'.nixos-unstable.legacyPackages) jujutsu;
+  in {
     checks.jj-workspace-done = import ./_jj-workspace-done-test.nix {
-      inherit pkgs;
-      jjWorkspaceDone = pkgs.callPackage ./_jj-workspace-done.nix {};
+      inherit pkgs jujutsu;
+      jjWorkspaceDone = pkgs.callPackage ./_jj-workspace-done.nix {inherit jujutsu;};
     };
   };
 }

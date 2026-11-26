@@ -3,8 +3,8 @@
 #
 # Steps: fetch, refuse if anything non-trivial is still outside trunk() (unless
 # a merged PR for the workspace bookmark explains it, or --force), delete the
-# workspace bookmark locally and on the remote, forget the workspace, abandon
-# the straggling commits it leaves behind, delete the checkout, and with
+# workspace bookmark locally and on the remote, remove the workspace with its
+# checkout, abandon the straggling commits it leaves behind, and with
 # --close-tab close the Herdr tab it was started from.
 #
 # With --all, do that for every secondary workspace of the repo, keeping (and
@@ -62,7 +62,7 @@ parse_args() {
 
 # Each workspace is retired by a separate run of this script: bash disables
 # errexit inside an `if` condition, so an in-process attempt could reach
-# `rm -rf` after a failed step.
+# `jj workspace remove` after a failed step.
 retire_all_workspaces() {
   local workspaces name root
   local -a retired=() kept=()
@@ -255,15 +255,15 @@ delete_workspace_bookmarks() {
 
 # Everything below @ that is not in trunk() is either superseded (merged PR)
 # or an empty leftover; abandoning it leaves @ empty on top of trunk(), which
-# `workspace forget` then discards by itself once no bookmark pins it.
+# `workspace remove` then discards by itself once no bookmark pins it, along
+# with the checkout and its git worktree.
 retire_workspace() {
   run jj abandon --quiet -r "trunk()..@-"
   cd "$main_root"
-  run jj workspace forget "$ws_name"
+  run jj workspace remove "$ws_name"
   if change_exists "$wc_change"; then
     run jj abandon --quiet -r "$wc_change"
   fi
-  run rm -rf -- "$ws_root"
   if ((dry)); then
     echo "would retire jj workspace $ws_name ($ws_root)"
   else

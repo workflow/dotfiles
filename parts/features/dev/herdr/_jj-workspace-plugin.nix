@@ -2,6 +2,8 @@
   lib,
   rustPlatform,
   fetchFromGitHub,
+  git,
+  jujutsu,
   jjWorkspaceDirenvTrust,
 }:
 rustPlatform.buildRustPackage {
@@ -25,6 +27,13 @@ rustPlatform.buildRustPackage {
   ];
   postPatch = ''
     substituteInPlace src/main.rs --replace-fail @jjWorkspaceDirenvTrust@ ${lib.getExe jjWorkspaceDirenvTrust}
+  '';
+
+  # The removal test drives a real jj repo with a colocated secondary workspace.
+  nativeCheckInputs = [jujutsu git];
+  preCheck = ''
+    export HOME=$TMPDIR JJ_CONFIG=$TMPDIR/jj.toml JJ_USER=test JJ_EMAIL=test@example.com
+    touch "$JJ_CONFIG"
   '';
 
   # The output is the plugin root: herdr resolves the manifest's

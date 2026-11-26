@@ -34,7 +34,10 @@
       jujutsu = config.programs.jujutsu.package;
       direnv = config.programs.direnv.package;
     };
-    jjWorkspacePlugin = pkgs.callPackage ./_jj-workspace-plugin.nix {inherit jjWorkspaceDirenvTrust;};
+    jjWorkspacePlugin = pkgs.callPackage ./_jj-workspace-plugin.nix {
+      inherit jjWorkspaceDirenvTrust;
+      jujutsu = config.programs.jujutsu.package;
+    };
     # The plugin registry, written by herdr's own offline `plugin link` so the
     # entry format follows herdr updates. herdr writes it only on plugin
     # install/link/enable changes, which are declarative now; the server

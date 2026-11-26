@@ -20,7 +20,7 @@ index 0c05fd6..02341ad 100644
 +placement = "overlay"
 +command = ["./target/release/jj-workspace", "confirm-remove"]
 diff --git a/src/main.rs b/src/main.rs
-index a746f98..0e5b785 100644
+index a746f98..d860250 100644
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -4,7 +4,8 @@
@@ -29,7 +29,7 @@ index a746f98..0e5b785 100644
  //   wizard                pane:   select a source + name, create the two-pane workspace
 -//   remove                action: `jj workspace forget` + delete dir + close tab
 +//   remove                action: capture the focused checkout, open confirm-remove
-+//   confirm-remove        pane:   on yes, `jj workspace forget` + delete dir + close tab
++//   confirm-remove        pane:   on yes, `jj workspace remove` + close tab
  //
  // The wizard renders the actual "new worktree" modal using the same TUI stack as
  // Herdr (ratatui + crossterm), ported from herdr's src/ui/dialogs.rs and
@@ -44,7 +44,7 @@ index a746f98..0e5b785 100644
              eprintln!("got: {other:?}");
              process::exit(2);
          }
-@@ -490,63 +492,137 @@ fn cmd_finish_tab(args: &[String]) -> ! {
+@@ -490,63 +492,151 @@ fn cmd_finish_tab(args: &[String]) -> ! {
      process::exit(0);
  }
 
@@ -76,6 +76,20 @@ index a746f98..0e5b785 100644
 -    };
 -    if !canon.join(".jj").exists() {
 -        die(&format!("{} is not a jj workspace", canon.display()));
+-    }
+-    // The MAIN workspace stores .jj/repo as a directory; a secondary workspace
+-    // stores it as a file pointer. Never remove the main workspace.
+-    if canon.join(".jj").join("repo").is_dir() {
+-        die(&format!(
+-            "refusing to remove the MAIN jj workspace ({})",
+-            canon.display()
+-        ));
+-    }
+-    if canon == Path::new("/") || canon.parent().is_none() {
+-        die(&format!(
+-            "refusing to remove unsafe path: {}",
+-            canon.display()
+-        ));
 +    let mut cmd = Command::new(herdr_bin());
 +    cmd.args([
 +        "plugin",
@@ -95,29 +109,22 @@ index a746f98..0e5b785 100644
 +        Ok(status) => process::exit(status.code().unwrap_or(0)),
 +        Err(err) => die(&format!("failed to open the removal confirmation pane: {err}")),
      }
--    // The MAIN workspace stores .jj/repo as a directory; a secondary workspace
--    // stores it as a file pointer. Never remove the main workspace.
--    if canon.join(".jj").join("repo").is_dir() {
--        die(&format!(
--            "refusing to remove the MAIN jj workspace ({})",
--            canon.display()
--        ));
 +}
-+
+
+-    let mut forget = jj_in(&canon);
+-    forget.args(["workspace", "forget"]);
+-    run_or(forget, "jj workspace forget", die);
 +/// Pane (interactive TTY): show what removal deletes, then on an explicit yes
-+/// forget the jj workspace, delete its checkout and close its tab.
++/// remove the jj workspace with its checkout and close its tab.
 +fn cmd_confirm_remove() -> ! {
 +    if which("jj").is_none() {
 +        fail("jj not found on PATH");
-     }
--    if canon == Path::new("/") || canon.parent().is_none() {
--        die(&format!(
--            "refusing to remove unsafe path: {}",
--            canon.display()
--        ));
++    }
 +    let root = removable_workspace_root(&env::var("JJ_REMOVE_CWD").unwrap_or_default());
 +    let tab = env::var("JJ_REMOVE_TAB").ok().filter(|s| !s.is_empty());
-+
+
+-    if let Err(err) = fs::remove_dir_all(&canon) {
+-        die(&format!("failed to delete {}: {err}", canon.display()));
 +    print!("{}", removal_prompt(&root, &commits_outside_trunk(&root)));
 +    let _ = io::stdout().flush();
 +    let mut answer = String::new();
@@ -125,18 +132,9 @@ index a746f98..0e5b785 100644
 +        process::exit(0);
      }
 
--    let mut forget = jj_in(&canon);
-+    let mut forget = jj_in(&root);
-     forget.args(["workspace", "forget"]);
--    run_or(forget, "jj workspace forget", die);
--
--    if let Err(err) = fs::remove_dir_all(&canon) {
--        die(&format!("failed to delete {}: {err}", canon.display()));
-+    run_or(forget, "jj workspace forget", fail);
-+    if let Err(err) = fs::remove_dir_all(&root) {
-+        fail(&format!("failed to delete {}: {err}", root.display()));
-     }
--
++    if let Err(err) = remove_workspace(&root) {
++        fail(&err);
++    }
      match tab {
          Some(tab) => {
              let mut close = Command::new(herdr_bin());
@@ -162,9 +160,6 @@ index a746f98..0e5b785 100644
 +    if root.join(".jj").join("repo").is_dir() {
 +        fail(&format!("refusing to remove the MAIN jj workspace ({})", root.display()));
 +    }
-+    if root.parent().is_none() {
-+        fail(&format!("refusing to remove unsafe path: {}", root.display()));
-+    }
 +    root
 +}
 +
@@ -174,8 +169,28 @@ index a746f98..0e5b785 100644
 +        .map(Path::to_path_buf)
 +}
 +
++/// `jj workspace remove` snapshots on-disk edits into @, then deletes the
++/// checkout together with its git worktree.
++fn remove_workspace(root: &Path) -> Result<(), String> {
++    let names = jj_stdout(root, &["workspace", "list", "-T", "if(current_workspace, name ++ \"\\n\")"])?;
++    let name = match names.lines().collect::<Vec<_>>()[..] {
++        [name] if !name.is_empty() => name,
++        _ => return Err(format!("cannot tell which jj workspace {} is (got {names:?})", root.display())),
++    };
++    jj_stdout(root, &["workspace", "remove", name]).map(drop)
++}
++
++fn jj_stdout(dir: &Path, args: &[&str]) -> Result<String, String> {
++    let what = format!("jj {}", args.join(" "));
++    let output = jj_in(dir).args(args).output().map_err(|err| format!("{what} failed to start: {err}"))?;
++    if !output.status.success() {
++        return Err(format!("{what} failed: {}", String::from_utf8_lossy(&output.stderr).trim()));
++    }
++    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
++}
++
 +/// Recorded state only: the preview must not touch the checkout, and
-+/// `workspace forget` snapshots on-disk edits into @ before the folder goes.
++/// `workspace remove` snapshots on-disk edits into @ before the folder goes.
 +fn commits_outside_trunk(root: &Path) -> String {
 +    let output = Command::new("jj")
 +        .current_dir(root)
@@ -218,7 +233,7 @@ index a746f98..0e5b785 100644
  // --- wizard TUI (ported from herdr src/ui/dialogs.rs + widgets.rs) ----------
 
  /// Herdr's catppuccin palette (src/app/state.rs `Palette::catppuccin`).
-@@ -1324,6 +1400,39 @@ fn json_string_field(json: &str, key: &str) -> Option<String> {
+@@ -1324,6 +1414,65 @@ fn json_string_field(json: &str, key: &str) -> Option<String> {
  mod tests {
      use super::*;
 
@@ -253,6 +268,32 @@ index a746f98..0e5b785 100644
 +        assert_eq!(workspace_root_of(&base.join("ws")), Some(base.join("ws")));
 +        assert_eq!(workspace_root_of(&base), None);
 +        fs::remove_dir_all(&base).unwrap();
++    }
++
++    #[test]
++    fn removing_a_workspace_drops_its_checkout_and_git_worktree_but_keeps_its_edits() {
++        let base = env::temp_dir().join(format!("jj-workspace-remove-test-{}", process::id()));
++        let main = base.join("repo");
++        let checkout = base.join("checkout-dir");
++        fs::create_dir_all(&base).unwrap();
++        jj_ok(&base, &["git", "init", "--colocate", "repo"]);
++        jj_ok(&main, &["workspace", "add", "--name", "ws", checkout.to_str().unwrap()]);
++        fs::write(checkout.join("edit.txt"), "unrecorded").unwrap();
++
++        remove_workspace(&checkout).unwrap();
++
++        assert!(!checkout.exists());
++        assert_eq!(jj_ok(&main, &["workspace", "list", "-T", "name ++ \"\\n\""]), "default\n");
++        let worktrees = Command::new("git").current_dir(&main).args(["worktree", "list"]).output().unwrap();
++        assert_eq!(String::from_utf8_lossy(&worktrees.stdout).lines().count(), 1);
++        assert!(!jj_ok(&main, &["log", "--no-graph", "-r", "files(\"edit.txt\")", "-T", "commit_id"]).is_empty());
++        fs::remove_dir_all(&base).unwrap();
++    }
++
++    fn jj_ok(dir: &Path, args: &[&str]) -> String {
++        let output = jj_in(dir).args(args).output().unwrap();
++        assert!(output.status.success(), "jj {args:?}: {}", String::from_utf8_lossy(&output.stderr));
++        String::from_utf8_lossy(&output.stdout).into_owned()
 +    }
 +
      #[test]
