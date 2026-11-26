@@ -177,10 +177,17 @@
     };
   };
 
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    inputs',
+    ...
+  }: let
+    # Same jj as programs.jujutsu.package; perSystem pkgs is stable nixpkgs.
+    inherit (inputs'.nixos-unstable.legacyPackages) jujutsu;
+  in {
     checks.jj-workspace-direnv-trust = import ./_jj-workspace-direnv-trust-test.nix {
-      inherit pkgs;
-      jjWorkspaceDirenvTrust = pkgs.callPackage ./_jj-workspace-direnv-trust.nix {};
+      inherit pkgs jujutsu;
+      jjWorkspaceDirenvTrust = pkgs.callPackage ./_jj-workspace-direnv-trust.nix {inherit jujutsu;};
     };
   };
 }
