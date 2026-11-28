@@ -87,6 +87,8 @@
     '';
 
     virtualisation.libvirtd.enable = true;
+    # Emulated TPM 2.0, required by Windows 11 guests
+    virtualisation.libvirtd.qemu.swtpm.enable = true;
 
     virtualisation.podman = {
       enable = true;
