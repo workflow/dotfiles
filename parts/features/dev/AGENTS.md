@@ -14,4 +14,5 @@
 - When commenting directly on a pull or merge request on my behalf, start each top-level comment, inline comment, review summary, and reply with `*<model name>, on behalf of <my GitHub username>*` on its own line, followed by a blank line. Substitute your model name and my actual GitHub username.
 - You can run most shell commands that aren't in the path with `, <cmd`, or ask an operator to install them
 - Commands that need `root` can be run via `sudo` after approval (interactive yubikey authorization)
+- When grilling, ask each round through the harness's native question tool if it has one (e.g. `AskUserQuestion` in Claude Code), putting the recommended answer first; otherwise ask in plain text.
 - Always use the Edit/Write tools to create or modify files, even in auto mode. Never use shell commands (`sed -i`, `tee`, heredocs, redirects, `python -c`, ...) to write files: the file tools prompt for approval and shell edits bypass that prompt.
