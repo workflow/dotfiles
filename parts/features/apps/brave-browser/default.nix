@@ -1,5 +1,31 @@
 {inputs, ...}: {
+  flake.modules.homeManager.brave-browser-profiles = {lib, ...}: {
+    options.dendrix.brave.profiles = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule ({name, ...}: {
+        options = {
+          directory = lib.mkOption {
+            type = lib.types.str;
+            description = "Brave's --profile-directory, e.g. Default or Profile 1";
+          };
+          label = lib.mkOption {
+            type = lib.types.str;
+            default = lib.toSentenceCase name;
+            description = "Name shown in the link picker's new-window menu and the keybind overlay";
+          };
+          key = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "niri keybind opening a new window of this profile";
+          };
+        };
+      }));
+      default = {};
+      description = "Brave profiles the link picker offers new windows for (in name order), keyed by name. Empty offers a plain new window. Values are set in the secrets flake.";
+    };
+  };
+
   flake.modules.homeManager.brave-browser = {
+    config,
     lib,
     pkgs,
     osConfig,
@@ -7,10 +33,11 @@
   }: let
     isNvidia = osConfig.dendrix.hasNvidia;
     # TODO: back to pkgs.brave once nixos-26.05 includes cc58803 (see flake.nix)
-    pinnedBrave = (import inputs.nixpkgs-brave {
-      inherit (pkgs.stdenv.hostPlatform) system;
-      config.allowUnfree = true;
-    }).brave;
+    pinnedBrave =
+      (import inputs.nixpkgs-brave {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config.allowUnfree = true;
+      }).brave;
     # Disable VA-API video acceleration on Nvidia — causes jitter and tab crashes in Chromium
     # due to cross-GPU decode (Nvidia NVDEC) vs render (Intel iGPU) mismatch with PRIME offload.
     # Chromium 146+ enables hardware decode by default, so we also need --disable-accelerated-video-decode.
@@ -35,24 +62,27 @@
         preFixup = builtins.replaceStrings [from] [to] old.preFixup;
       in
         assert preFixup != old.preFixup; {inherit preFixup;});
-    # Try to focus an existing Brave window on link open so the workspace comes to the foreground
-    braveNiriOpen = pkgs.writeShellApplication {
-      name = "brave-niri-open";
-      runtimeInputs = [pkgs.niri pkgs.jq pkgs.coreutils brave];
-      text = ''
-        #!/usr/bin/env bash
-        set -euo pipefail
-        brave_id=$(niri msg --json windows | jq -r '.[] | select(.app_id == "brave-browser") | .id' | head -n1 || true)
-        if [ -n "''${brave_id:-}" ]; then
-          niri msg action focus-window --id "$brave_id" >/dev/null 2>&1 || true
-        fi
-        exec ${brave}/bin/brave --password-store=seahorse ${
-          if isNvidia
-          then "--disable-accelerated-video-decode"
-          else ""
-        } "$@"
-      '';
+
+    braveLauncher = pkgs.writeShellApplication {
+      name = "brave-launch";
+      runtimeInputs = [brave];
+      text = ''exec brave --password-store=seahorse ${lib.optionalString isNvidia "--disable-accelerated-video-decode"} "$@"'';
     };
+
+    profiles = config.dendrix.brave.profiles;
+
+    linkPicker = pkgs.callPackage ./_brave-link-picker.nix {
+      inherit braveLauncher;
+      niri = osConfig.programs.niri.package;
+      profiles = lib.mapAttrsToList (_: profile: {inherit (profile) label directory;}) profiles;
+    };
+    linkPickerBin = "${linkPicker}/bin/brave-link-picker";
+
+    profileKeybinds = lib.mapAttrs' (_: profile:
+      lib.nameValuePair profile.key {
+        action = config.lib.niri.actions.spawn "brave-launch" "--profile-directory=${profile.directory}";
+        hotkey-overlay.title = "Brave (${profile.label})";
+      }) (lib.filterAttrs (_: profile: profile.key != null) profiles);
   in {
     home.persistence."/persist" = lib.mkIf osConfig.dendrix.isImpermanent {
       directories = [
@@ -63,16 +93,19 @@
 
     home.packages = [
       brave
+      braveLauncher
     ];
 
     home.sessionVariables = {
-      BROWSER = "${braveNiriOpen}/bin/brave-niri-open";
-      DEFAULT_BROWSER = "${braveNiriOpen}/bin/brave-niri-open";
+      BROWSER = linkPickerBin;
+      DEFAULT_BROWSER = linkPickerBin;
     };
+
+    programs.niri.settings.binds = profileKeybinds;
 
     xdg.desktopEntries = {
       brave-browser = {
-        exec = "${braveNiriOpen}/bin/brave-niri-open %U";
+        exec = "${linkPickerBin} %U";
         name = "Brave Browser";
         comment = "Access the Internet";
         genericName = "Web Browser";
@@ -84,5 +117,9 @@
         type = "Application";
       };
     };
+  };
+
+  perSystem = {pkgs, ...}: {
+    checks.brave-link-picker = import ./_brave-link-picker-test.nix {inherit pkgs;};
   };
 }

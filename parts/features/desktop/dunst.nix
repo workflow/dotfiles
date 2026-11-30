@@ -1,11 +1,12 @@
 {...}: {
-  flake.modules.homeManager.dunst = {...}: {
+  flake.modules.homeManager.dunst = {pkgs, ...}: {
     services.dunst = {
       enable = true;
 
       settings = {
         global = {
-          browser = "brave";
+          # The default browser handler decides which window a link lands in.
+          browser = "${pkgs.xdg-utils}/bin/xdg-open";
           dmenu = "fuzzel --dmenu";
           follow = "mouse";
           # The default left click only dismisses, so notifications whose
